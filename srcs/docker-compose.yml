@@ -1,0 +1,136 @@
+services:
+
+  #            MARIADB
+  mariadb:
+    build: ./requirements/mariadb #dockerfile path
+    container_name: mariadb
+    env_file: .env
+    volumes:
+        - db-data:/var/lib/mysql
+    image: mariadb
+    networks:
+        - inception_network
+    restart:
+      always
+
+  #               WORDPRESS
+  wordpress:
+    build: ./requirements/wordpress
+    container_name: wordpress
+    depends_on:
+      - mariadb
+    env_file: .env
+    environment:
+      - FTP_USER=${FTP_USER} #ftpchange
+    volumes:
+      - wp-data:/var/www/wordpress
+    image: wordpress
+    networks:
+      - inception_network
+    restart: always
+
+  #              NGINX 
+  nginx:
+    build: ./requirements/nginx
+    container_name: nginx
+    depends_on:
+      - wordpress
+    ports:
+      - "443:443"
+    volumes:
+      - wp-data:/var/www/wordpress
+    image: nginx
+  
+    networks:
+      - inception_network
+    restart: always
+
+  #             REDIS
+  redis:
+    build: requirements/bonus/redis
+    container_name: redis
+    image: redis
+    networks:
+      - inception_network
+    restart: always
+
+  #             FTP
+  ftp:
+    build: ./requirements/bonus/ftp  # This sets the "fence" (context) to the ftp folder
+    container_name: ftp
+    image: ftp
+    env_file: .env
+    environment:
+      - FTP_USER=${FTP_USER} #ftpchange
+    volumes:
+      - wp-data:/var/www/wordpress   # Ensure this matches your WordPress path!
+    ports:
+      - "21:21"
+      - "40000-40005:40000-40005"
+    networks:
+      - inception_network
+    restart: always
+
+  #           STATIC SITE
+  static_site:
+    build: requirements/bonus/static_site
+    container_name: static_site
+    image: static_site
+    ports:
+      - "8080:8080" # Maps theHost 8080 to Container 8080
+    networks:
+      - inception_network
+    restart: always
+  
+  #           ADMINER
+  adminer:
+    build: requirements/bonus/adminer
+    container_name: adminer
+    image: adminer
+    restart: always
+    networks:
+      - inception_network
+    ports:
+      - "8081:8081"
+
+  #           NETDATA
+  netdata:
+    build: requirements/bonus/netdata
+    container_name: netdata
+    image: netdata
+    restart: always
+    #cap enable memory and state process monitoring. w/o it, only know process exists only
+    cap_add:
+      - SYS_PTRACE
+    #enable touching thehosts files
+    security_opt:
+      - apparmor:unconfined
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /etc/os-release:/host/etc/os-release:ro
+    networks:
+      - inception_network
+    ports:
+      - "19999:19999"
+
+#         NETWORK & VOLUMES
+networks:
+  inception_network:
+    driver: bridge
+
+volumes:
+  db-data:
+    driver: local
+    driver_opts:
+      type: none
+      device: /home/mbani-ya/data/mariadb
+      o: bind
+
+  wp-data:
+    driver: local
+    driver_opts:
+      type: none
+      device: /home/mbani-ya/data/wordpress
+      o: bind

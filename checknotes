@@ -1,0 +1,88 @@
+1. Verify Volumes and Paths
+
+The subject is very specific about where data lives. You need to ensure you aren't using bind mounts and that the named volumes are pointing to the right spot.
+
+    Check the Host Folders: Run ls -la /home/$USER/data. You should see two folders (e.g., mariadb and wordpress) populated with files.
+
+    Check Volume Type: Run docker volume inspect <volume_name>.
+
+        Look for the "Mountpoint". It should lead back to your /home/login/data/... path.
+
+        Ensure they are listed under local driver but managed by Docker.
+
+2. TLS Protocol Check (NGINX)
+
+You are restricted to TLSv1.2 or TLSv1.3. You can test this from your host machine using openssl:
+Bash
+
+# This should succeed
+openssl s_client -connect localhost:443 -tls1_2
+
+# This should succeed (if 1.3 is enabled)
+openssl s_client -connect localhost:443 -tls1_3
+
+# This MUST fail (e.g., TLS 1.1 or SSLv3)
+openssl s_client -connect localhost:443 -tls1_1
+
+3. Container Isolation & Process Check
+
+Each container should only do one thing.
+
+    No NGINX in WordPress: Run docker exec -it wordpress ps aux. You should see php-fpm, but not nginx.
+
+    No NGINX in MariaDB: Run docker exec -it mariadb ps aux. You should see mysqld, but not nginx.
+
+    PHP-FPM Port: Ensure WordPress is listening on port 9000 (the standard for php-fpm to communicate with NGINX).
+
+4. Network & Connectivity
+
+Your containers must be on a custom network, not the default bridge.
+
+    Inspect Network: docker network ls followed by docker network inspect <your_network_name>.
+
+    Internal Pings: * docker exec -it nginx ping wordpress
+
+        docker exec -it wordpress ping mariadb
+
+        If they can see each other by name, your Docker DNS is working perfectly.
+
+5. Persistence & Restart Policy
+
+This is the "crash test."
+
+    The Reboot Test: Run docker stop $(docker ps -qa) followed by a daemon restart, or simply kill a process inside a container. If your docker-compose.yml has restart: always or unless-stopped, they should spring back to life.
+
+    The Data Test: 1.  Log into your WordPress site and create a "Test Post."
+    2.  Run docker-compose down (this removes containers).
+    3.  Run docker-compose up -d.
+    4.  Refresh the site. If the post is still there, your MariaDB Volume is working.
+
+Summary Table for Final Review
+Requirement	Command to Verify
+TLS v1.2/1.3	openssl s_client -connect localhost:443 -tls1_2
+No Nginx in DB/WP	docker exec <container> ps aux
+Named Volumes	docker volume ls
+Host Path	ls /home/$USER/data
+Network	docker network inspect <network_name>
+
+
+#EVAL SHEET
+
+#check port 80 cannot connect
+curl -v http://mbani-ya.42.fr
+
+#how to login into database. use mysql_database_password
+docker exec -it mariadb mariadb -u root -p
+
+#reboot
+docker compose restart
+
+#change port to 8443 in docker compose. then curl
+curl -vk https://localhost:8443
+
+#change port 9000 to 9001 in nginx.conf and wordpress dockerfile
+    #show the port
+docker  ps 
+    #show it is working
+curl -vk https://localhost:8443
+curl -vk https://localhost:8443/license.txt
